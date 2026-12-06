@@ -1,0 +1,8 @@
+# .env is committed as an empty template; local values are hidden with
+#   git update-index --skip-worktree .env
+# (listed here too, so a stray `git add .` never re-adds it once untracked)
+.env
+.DS_Store
+.claude/settings.local.json
+firmware-build/dl/
+firmware-build/out/

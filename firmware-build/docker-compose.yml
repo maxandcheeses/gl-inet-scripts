@@ -1,0 +1,12 @@
+# Used by ../scripts/glinet-rmq1-build-firmware.sh; can also be run directly:
+#   docker compose -f firmware-build/docker-compose.yml run --rm build [--version 1.8.7] [--vpn] ...
+services:
+  build:
+    build: .
+    image: glinet-rmq1-fw-build
+    volumes:
+      - ..:/repo:ro          # the scripts (patchers are read from them) and this folder
+      - ./dl:/dl             # downloaded official firmware (cached)
+      - ./out:/out           # built firmware
+    tmpfs:
+      - /work:size=2g,exec   # unpacked rootfs (~350 MB) and intermediate images
