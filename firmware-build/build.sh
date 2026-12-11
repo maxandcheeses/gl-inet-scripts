@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # Runs inside the container (see docker-compose.yml); start it via ../scripts/glinet-rmq1-build-firmware.sh.
 # Downloads the official RMQ1 firmware, applies the same changes as the device scripts and repacks it:
-#   glinet-rmq1-remove-cloud.sh        cloud services disabled, web Cloud button hidden (--vpn: + VPN apps)
+#   glinet-rmq1-remove-cloud.sh        cloud services disabled, web Cloud button hidden
+#   glinet-rmq1-remove-vpn.sh          only the VPN apps named (--tailscale, --zerotier, --netbird, --all-vpn)
 #   glinet-rmq1-add-keyboard-button.sh "Display Keyboard" button + toolbar shortcuts
 #   glinet-rmq1-hide-screen-cloud.sh   touchscreen Cloud icon/tile hidden, Cloud page switch inert
 # One copy of each patch: the keyboard patcher is read out of its script, the touchscreen one is
@@ -15,16 +16,16 @@ OUT=/out
 W=/work
 API='https://firmware-api.gl-inet.com/cloud-api/kvm?model=RMQ1&type=stable'
 
-VERSION="" SWU="" VPN=0 KEEP="" KEYBOARD=1 SCREEN=1
+VERSION="" SWU="" VPN="" KEYBOARD=1 SCREEN=1
 usage() {
   cat >&2 <<'EOF'
-Usage: build.sh [--version X.Y.Z] [--swu /dl/<file>.swu] [--vpn] [--keep-tailscale|--keep-zerotier|--keep-netbird ...]
+Usage: build.sh [--version X.Y.Z] [--swu /dl/<file>.swu] [--tailscale] [--zerotier] [--netbird] [--all-vpn]
                 [--no-keyboard] [--no-screen]
   --version   firmware version to fetch (default: newest RELEASE from GL.iNet's firmware API)
   --swu       use an already downloaded .swu (must be inside firmware-build/dl/) instead of fetching
-  --vpn       also disable Tailscale/ZeroTier/NetBird and hide the web Apps Center
-  --keep-tailscale / --keep-zerotier / --keep-netbird
-              with --vpn (implied): keep that app; the Apps Center stays, only removed apps' cards are hidden
+  --tailscale / --zerotier / --netbird
+              also disable that VPN app and hide its card in the web Apps Center (combine as you like)
+  --all-vpn   all of them; the whole Apps Center is hidden
   --no-keyboard  skip the "Display Keyboard" button / toolbar shortcuts
   --no-screen    skip the touchscreen binary patch (needed for firmware other than V1.8.7)
 EOF
@@ -33,8 +34,9 @@ while [ $# -gt 0 ]; do
   case "$1" in
     --version) VERSION="${2:?}"; shift ;;
     --swu) SWU="${2:?}"; shift ;;
-    --vpn) VPN=1 ;;
-    --keep-tailscale|--keep-zerotier|--keep-netbird) VPN=1; KEEP="$KEEP ${1#--keep-}" ;;
+    --tailscale|--zerotier|--netbird) case " $VPN " in *" ${1#--} "*) ;; *) VPN="$VPN ${1#--}" ;; esac ;;
+    --all-vpn) VPN="tailscale zerotier netbird" ;;
+    --vpn|--keep-*) echo "$1 was replaced: name the VPN apps to remove (--tailscale, --zerotier, --netbird) or --all-vpn" >&2; exit 1 ;;
     --no-keyboard) KEYBOARD=0 ;;
     --no-screen) SCREEN=0 ;;
     -h|--help) usage; exit 0 ;;
@@ -105,9 +107,9 @@ say "Firmware: RMQ1 $FWVER"
 A=$R/usr/share/kvmd/glweb/assets
 cp -a "$A" "$W/assets.orig"
 
-# ---------------------------------------------------------------- 3. cloud (as glinet-rmq1-remove-cloud.sh)
-disable_init() { for s in "$@"; do
-  if [ -f "$R/etc/init.d/$s" ]; then mkdir -p "$R/etc/init.d/disabled-cloud"; mv "$R/etc/init.d/$s" "$R/etc/init.d/disabled-cloud/"; echo "   init: $s -> disabled-cloud/"; fi
+# ---------------------------------------------------------------- 3. cloud and VPN (as glinet-rmq1-remove-cloud.sh / -remove-vpn.sh)
+disable_init() { d=$1; shift; for s in "$@"; do   # $1 = disabled-cloud or disabled-vpn
+  if [ -f "$R/etc/init.d/$s" ]; then mkdir -p "$R/etc/init.d/$d"; mv "$R/etc/init.d/$s" "$R/etc/init.d/$d/"; echo "   init: $s -> $d/"; fi
 done; }
 noexec() { for b in "$@"; do [ -f "$R$b" ] && { chmod a-x "$R$b"; echo "   chmod a-x $b"; }; done; true; }
 hide_comp() {   # same sed as the device script; $2=optional: skip quietly if the component doesn't exist
@@ -118,26 +120,31 @@ hide_comp() {   # same sed as the device script; $2=optional: skip quietly if th
   echo "   web: $1 hidden ($(basename "$f"))"
 }
 say "Disabling cloud services"
-disable_init S99gl-cloud S99rtty
+disable_init disabled-cloud S99gl-cloud S99rtty
 noexec /usr/bin/gl-cloud /usr/bin/rtty /usr/bin/gl-p2p-daemon /usr/bin/gl_aw /usr/bin/check_cloud_status.sh /usr/bin/check_rtty_status.sh
 echo '{"enable": false, "log_level": "INFO"}' > "$R/etc/glinet/gl-cloud.conf"
 hide_comp cloudControl
-KEEP="${KEEP# }"
-kept() { case " $KEEP " in *" $1 "*) return 0;; esac; return 1; }
+VPN="${VPN# }"
+picked() { case " $VPN " in *" $1 "*) return 0;; esac; return 1; }
 app_bin() { case "$1" in tailscale) echo "/usr/bin/tailscale /usr/bin/tailscaled";; zerotier) echo /usr/bin/zerotier-one;; netbird) echo /usr/bin/netbird;; esac; }
-if [ "$VPN" = 1 ]; then
-  say "Disabling VPN apps (--vpn${KEEP:+, keeping: $KEEP})"
-  for a in tailscale zerotier netbird; do
-    kept "$a" && { echo "   keeping $a"; continue; }
-    disable_init "S99$a"
+IN_FW=""; for a in tailscale zerotier netbird; do [ -f "$R/etc/init.d/S99$a" ] && IN_FW="$IN_FW $a"; done
+ALL_VPN_OFF=1; for a in $IN_FW; do picked "$a" || ALL_VPN_OFF=0; done   # every VPN app of this firmware removed?
+VPN_DONE=""
+if [ -n "$VPN" ]; then
+  say "Disabling VPN apps: $VPN (this firmware has:$IN_FW)"
+  for a in $VPN; do
+    case " $IN_FW " in *" $a "*) ;; *) echo "   ($a is not in this firmware)"; continue ;; esac
+    disable_init disabled-vpn "S99$a"
     noexec $(app_bin "$a")
+    VPN_DONE="$VPN_DONE $a"
   done
-  if [ -z "$KEEP" ]; then
+  if [ "$ALL_VPN_OFF" = 1 ]; then
     hide_comp headerAppsCenter
   else
-    for a in tailscale zerotier netbird; do kept "$a" || hide_comp "${a}Control" optional; done
+    for a in $VPN_DONE; do hide_comp "${a}Control" optional; done
   fi
 fi
+VPN_DONE="${VPN_DONE# }"
 
 # ---------------------------------------------------------------- 4. keyboard (as glinet-rmq1-add-keyboard-button.sh)
 if [ "$KEYBOARD" = 1 ]; then
@@ -171,7 +178,7 @@ done
 cat > "$R/etc/glinet-scripts-build.txt" <<EOF
 Modified from the official $NAME (RMQ1 $FWVER) by firmware-build/build.sh
   (https://github.com/maxandcheeses/gl-inet-scripts).
-cloud disabled: yes   vpn disabled: $([ $VPN = 1 ] && echo "yes${KEEP:+ (kept: $KEEP)}" || echo no)   keyboard button: $([ $KEYBOARD = 1 ] && echo yes || echo no)   touchscreen cloud hidden: $([ $SCREEN = 1 ] && echo yes || echo no)
+cloud disabled: yes   vpn apps disabled: ${VPN_DONE:-none}   keyboard button: $([ $KEYBOARD = 1 ] && echo yes || echo no)   touchscreen cloud hidden: $([ $SCREEN = 1 ] && echo yes || echo no)
 EOF
 
 # ---------------------------------------------------------------- 7. repack: squashfs -> UBI -> swu
@@ -184,7 +191,10 @@ mv "$W/rootfs_soc_opt.ubi" "$W/swu/rootfs_soc_opt.ubi"
 say "Building the update package"
 NEWSHA=$(sha256sum "$W/swu/rootfs_soc_opt.ubi" | cut -d' ' -f1)
 sed -i -E "s/^[0-9a-f]{64}(  rootfs_soc_opt\.ubi)$/$NEWSHA\1/" "$W/swu/sha256sums.txt"
-SUFFIX=custom; [ "$VPN" = 1 ] && SUFFIX=$SUFFIX-vpn; for a in $KEEP; do SUFFIX=$SUFFIX-keep-$a; done
+SUFFIX=custom
+if [ -n "$VPN_DONE" ]; then
+  if [ "$ALL_VPN_OFF" = 1 ]; then SUFFIX=$SUFFIX-novpn; else for a in $VPN_DONE; do SUFFIX=$SUFFIX-no-$a; done; fi
+fi
 OUTNAME="${NAME%.swu}-$SUFFIX.swu"
 ( cd "$W/swu" && printf '%s\n' "${MEMBERS[@]}" | cpio -o -H crc -R 0:0 --quiet ) > "$W/$OUTNAME"
 
@@ -201,13 +211,14 @@ python3 -I "$FB/ubi_rootfs.py" verify "$W/v/rootfs_soc_opt.ubi" "$W/rootfs.new.s
 unsquashfs -q -n -d "$W/vr" "$W/rootfs.new.sqfs" etc/init.d etc/version usr/sbin/gl_kvm_gui usr/share/kvmd/glweb/assets >/dev/null
 [ ! -e "$W/vr/etc/init.d/S99gl-cloud" ] && [ -e "$W/vr/etc/init.d/disabled-cloud/S99gl-cloud" ] || die "cloud init script not moved in the built image"
 grep -q 'cloudControl",setup([a-z]*){/\*glcl\*/' "$W/vr/usr/share/kvmd/glweb/assets"/*.js || die "Cloud button not hidden in the built image"
-for a in tailscale zerotier netbird; do
-  [ "$VPN" = 1 ] || break
-  if kept "$a"; then [ -e "$W/vr/etc/init.d/S99$a" ] || [ ! -e "$W/vr/etc/init.d/disabled-cloud/S99$a" ] || die "$a should be kept but is disabled"
-  else [ ! -e "$W/vr/etc/init.d/S99$a" ] || die "$a still enabled in the built image"; fi
+for a in $IN_FW; do
+  if picked "$a"; then [ ! -e "$W/vr/etc/init.d/S99$a" ] && [ -e "$W/vr/etc/init.d/disabled-vpn/S99$a" ] || die "$a still enabled in the built image"
+  else [ -e "$W/vr/etc/init.d/S99$a" ] || die "$a should be kept but is disabled"; fi
 done
-if [ "$VPN" = 1 ] && [ -n "$KEEP" ]; then
-  ! grep -q 'headerAppsCenter",setup([a-z]*){/\*glcl\*/' "$W/vr/usr/share/kvmd/glweb/assets"/*.js || die "Apps Center hidden although apps are kept"
+if [ -n "$VPN_DONE" ] && [ "$ALL_VPN_OFF" = 1 ]; then
+  grep -q 'headerAppsCenter",setup([a-z]*){/\*glcl\*/' "$W/vr/usr/share/kvmd/glweb/assets"/*.js || die "Apps Center not hidden in the built image"
+else
+  ! grep -q 'headerAppsCenter",setup([a-z]*){/\*glcl\*/' "$W/vr/usr/share/kvmd/glweb/assets"/*.js || die "Apps Center hidden although VPN apps are kept"
 fi
 [ "$KEYBOARD" = 0 ] || [ "$(python3 -I "$W/kb.py" check "$W/vr/usr/share/kvmd/glweb/assets" /dev/null)" = patched ] || die "keyboard patch missing in the built image"
 [ "$SCREEN" = 0 ] || [ "$(python3 -I "$W/scr.py" check "$W/vr/usr/sbin/gl_kvm_gui")" = patched ] || die "touchscreen patch missing in the built image"

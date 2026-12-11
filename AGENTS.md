@@ -6,7 +6,8 @@ something new about a device or firmware.**
 
 ## Conventions
 
-- Scripts live in `scripts/` (only `configure.sh` is in the root). One script per device model: `glinet-<model>-remove-cloud.sh`, where model is lowercase
+- Scripts live in `scripts/` (only `configure.sh` is in the root). One script per device model and job: `glinet-<model>-remove-cloud.sh`
+  (GL.iNet cloud only), `glinet-<model>-remove-vpn.sh` (only the VPN servers/clients named by flags), etc., where model is lowercase
   (e.g. `mudi7`, `rm4pe`). Put the full model name and GL part number on line 2 of the header.
 - Scripts are bash locally and run a POSIX `sh` body on the device via
   `ssh root@<ip> "VAR=... sh -s" <<'REMOTE' ... REMOTE` (quoted heredoc, so nothing expands locally).
@@ -20,11 +21,13 @@ something new about a device or firmware.**
   in `run "..."` so dry-run prints it instead.
 - Must be idempotent: a second run on a clean device does nothing harmful and says so.
 - Back up configs on the device before changing them, and finish with a verification section.
-- Never remove user-configured third-party tunnels (Tailscale, ZeroTier, NetBird, Cloudflare) by
-  default. Put that behind an opt-in flag (`--vpn` on the RM4PE and RMQ1; `--keep-tailscale|--keep-zerotier|--keep-netbird`
-  imply `--vpn`, keep or re-enable that app, and hide only the removed apps' cards (`<app>Control`) instead of the whole Apps Center). The user chose to remove them on the
-  RM4PE only. On the Mudi 7, Tor and ZeroTier were later removed by hand (not via the script); Tailscale
-  is still installed there (disabled).
+- Never remove VPN servers/clients or user-configured tunnels (Tailscale, ZeroTier, NetBird, OpenVPN, WireGuard, Cloudflare)
+  from the cloud scripts. Since 2026-12-11 they're in separate `remove-vpn` scripts that remove **only what's named**
+  (`--tailscale --zerotier --netbird`, Mudi 7: `--openvpn-server --wireguard-server --openvpn-client --wireguard-client --tailscale`;
+  `--all` for everything). Unnamed apps are never touched (the old `--keep-*` re-enabled them; that's gone). The KVM scripts have
+  `--restore [--<app>...]`; GUI state is derived from what is disabled after the run (all apps of the firmware off: whole
+  `headerAppsCenter` hidden; otherwise only the off apps' `<app>Control` cards). The old `--vpn`/`--keep-*` flags exit with a pointer.
+  On the Mudi 7, Tor and ZeroTier were removed by hand (not via a script); Tailscale and the VPN servers are still installed there.
 - When adding a device, add a row to both tables in `README.md` and a section below.
 - `configure.sh` is the interactive entry point (bash 3.2 compatible, own checkbox UI, no whiptail/dialog). It maps ticked boxes to
   the scripts' flags. Update it whenever a script, device or flag is added or renamed. Test it through a pty (a Python `pty.fork`
@@ -71,7 +74,19 @@ something new about a device or firmware.**
   Backup: `/root/misc-services-backup-20261125-160127.tgz`. `/etc/AdGuardHome` and `/etc/freeradius3`
   are left behind by opkg; delete them by hand.
 - **The user chose to KEEP** (don't propose removing again without asking): DPI/netifyd + gl-dpi,
-  NAS/file sharing, SMS tools, VPN servers, Tailscale, Qualcomm mesh. The MAC blocklist
+  NAS/file sharing, SMS tools, VPN servers, Tailscale, Qualcomm mesh. (`glinet-mudi7-remove-vpn.sh` exists but has not been
+  applied to this unit; only dry runs.)
+- VPN packages (4.10.4, checked 2026-12-11; `glinet-mudi7-remove-vpn.sh`): OpenVPN server `gl-sdk4-ui-ovpnserver` + `gl-sdk4-ovpn-server`
+  (config `/etc/config/ovpnserver`, netifd proto `ovpnserver`), WireGuard server `gl-sdk4-ui-wgserver` + `gl-sdk4-wg-server`
+  (`/etc/config/wireguard_server`), clients `gl-sdk4-ovpn-client` (`/etc/config/ovpnclient`) and `gl-sdk4-wg-client` (`/etc/config/wireguard`)
+  behind one UI package `gl-sdk4-ui-vpn-client` (menu `vpn-client.json`, no deps), Tailscale `gl-sdk4-ui-tailscaleview` + `gl-sdk4-tailscale`
+  + `tailscale` (init `tailscale`, state `/etc/tailscale`, firewall zone `tailscale0` left in place). Shared and kept: `gl-sdk4-vpn-client`
+  (init `vpn-client`, route policy, stubby/dnscrypt-vpn), `gl-sdk4-vpn-policy`, `gl-sdk4-vpn-utils`, kmods (wireguard, ovpn-dco, amneziawg).
+  `gl-sdk4-ui-vpndashboard` is UI only. `newstrongswan*` (IPsec) has no GUI and is not handled.
+  **Gotcha:** `/usr/bin/setup_tap_s2s` belongs to `gl-sdk4-ovpn-server` but is called by the OpenVPN client's TAP mode (`ovpnclient-up/down`,
+  `set_tap_s2s_client.sh`, `openvpn_init_tap_s2s`); the script keeps that file when only the server goes. Server/client interfaces
+  exist only while running (`ubus list network.interface.*`), so the script `ifdown`s any `ovpnserver*`/`wgserver*`/`ovpnclient*`/`wgclient*`.
+  opkg feeds are GL's own (`fw.gl-inet.com/releases/sdx72_v1.2/...`), so `opkg install` can put packages back. The MAC blocklist
   (`gl-black_white_list`) is in active use.
 - netifyd's `sink-http` plugin is enabled and points at `https://sink.netify.ai/v1/` with device UUID
   headers, but as of 2026-11-25 nothing feeds it: only `proc-core` (disabled) lists it as a sink, and
@@ -81,7 +96,7 @@ something new about a device or firmware.**
   fw4 config noise, not errors.
 - Avoid `grep -r` over `/usr/lib/lua` and the like: it takes more than 2 minutes on this device.
 
-## Device: Comet PoE KVM (GL-RM4PE), `glinet-rm4pe-remove-cloud.sh`
+## Device: Comet PoE KVM (GL-RM4PE), `glinet-rm4pe-remove-cloud.sh`, `glinet-rm4pe-remove-vpn.sh`
 
 - Buildroot 2024.02 on Rockchip RV1126B. Model and version are in `/etc/version`
   (`RK_MODEL=`, `RK_VERSION=`). `/etc/os-release` does not reliably contain them.
@@ -102,7 +117,7 @@ something new about a device or firmware.**
 - `gl-pion` (pion WebRTC, 10 MB) is restarted by kvmd's `api/system`, has mDNS/ICE UDP sockets
   and connects to `ws://kvmd/hid`. It was left alone because it may serve local video. Only
   disable it after confirming the local web console works without it.
-- VPN apps (`--vpn`): `S99tailscale` (`/usr/bin/tailscaled`, state in `/etc/kvmd/user/tailscale/`,
+- VPN apps (`glinet-rm4pe-remove-vpn.sh`): `S99tailscale` (`/usr/bin/tailscaled`, state in `/etc/kvmd/user/tailscale/`,
   enable flag in `/etc/kvmd/user/tailscale.json`), `S99zerotier` (`/usr/bin/zerotier-one`, with
   `zerotier-cli`/`zerotier-idtool` symlinks, enable flag in `/etc/kvmd/user/zerotier.json`), `S99netbird`
   (`/usr/bin/netbird`, `/etc/kvmd/user/netbird.json`). Each one only starts if its JSON has `enable: true`.
@@ -121,15 +136,20 @@ something new about a device or firmware.**
   - `$t("settings.cloud")` also appears as the heading inside the cloud page component.
     That's expected; don't use a bare `"settings.cloud"` grep for verification.
   - The **Apps Center** (header button, component `headerAppsCenter`) renders exactly three cards:
-    `tailscaleControl`, `zerotierControl`, `netbirdControl`. `--vpn` hides the whole button by
+    `tailscaleControl`, `zerotierControl`, `netbirdControl`. Removing all VPN apps hides the whole button by
     inserting `return()=>null;` at the start of its setup:
     `s/__name:"headerAppsCenter",setup(\([a-z]*\)){/&return()=>null;/`. It is mounted twice (desktop
     header and mobile drawer), and both use the same component. The apps store `init()` (status polling)
     is only called from `tailscaleControl`, so no VPN API calls happen once it's hidden.
   - Syntax-check a patched bundle locally (the device has no Node): copy it to the scratchpad as `.mjs`
     and run `node --check`.
-  - `--restore` copies back the original bundle from `/userdata/cloud-removal-backup/`, which undoes
-    all GUI patches at once. The backup is taken before the first patch and never overwritten.
+  - Since 2026-12-11 `remove-cloud.sh --restore` is surgical: python3 finds `<previous entry>,new X(n,"settings.cloud",...)` in the
+    original bundle backup (`/userdata/cloud-removal-backup/`, taken before the first patch, never overwritten) and re-inserts the
+    cloud entry after that previous entry in the live bundle, so VPN and keyboard patches survive. Tested in a container: restore +
+    re-apply is byte-identical, and the menu array equals the original.
+  - `remove-vpn.sh` parks init scripts in `/etc/init.d/disabled-vpn/` (and migrates the ones the old `--vpn` left in `disabled-cloud/`);
+    `remove-cloud.sh --restore` only moves `S99gl-cloud`/`S99rtty` back. Process checks use `pgrep -x <name>` and app names are passed
+    to the device as a letter code: `pkill -f netbird` would also match the ssh session's own `sh -c "... netbird ..."` command line.
   - No precompressed `.js.gz` files on V1.10.3 (only `index.html.gz`).
 - **"Display Keyboard" header button** (`glinet-rm4pe-add-keyboard-button.sh`): the top-left header bar is
   component `headerFeatures`. It renders `headerSession, headerToolBox, headerExternal, ..., headerHelpBox`
@@ -177,7 +197,7 @@ something new about a device or firmware.**
   To restart Dropbear remotely without losing the session:
   `(nohup /etc/init.d/S50dropbear restart >/tmp/dropbear-restart.log 2>&1 &)`.
 
-## Device: Comet with touchscreen (RMQ1), `glinet-rmq1-remove-cloud.sh`, `glinet-rmq1-add-keyboard-button.sh`
+## Device: Comet with touchscreen (RMQ1), `glinet-rmq1-remove-cloud.sh`, `glinet-rmq1-remove-vpn.sh`, `glinet-rmq1-add-keyboard-button.sh`
 
 - `/etc/version`: `RK_MODEL=RMQ1`, `RK_VERSION=V1.8.7 release1`. AXera AX620Q SoC (armv7l), Buildroot, same kvmd/Vue GUI
   family as the RM4PE (`/usr/share/kvmd/glweb/`), but the web bundle is split into lazy chunks (`mainPage-*.js`, `kvmPage-*.js` ...).
@@ -290,3 +310,12 @@ something new about a device or firmware.**
 - 2026-12-06: Moved all `glinet-*.sh` into `scripts/` (`configure.sh` stays in the root). Paths were updated for `.env` lookup, the touchscreen patch,
   the build wrapper, `firmware-build/build.sh` and `configure.sh`. Verified: dry runs from the root, from `scripts/` and from `/`; a firmware build;
   a `configure.sh` preview.
+- 2026-12-11: Split VPN handling out of the cloud scripts into `glinet-<model>-remove-vpn.sh` (Mudi 7, RM4PE, RMQ1): only the named
+  servers/clients are removed (`--all` for every one). Added `glinet-mudi7-remove-vpn.sh` (opkg; see the Mudi 7 section). The KVM scripts
+  get `--restore [--<app>]`, `/etc/init.d/disabled-vpn/`, and GUI state derived from what's disabled. The RM4PE cloud `--restore` became
+  surgical. The RMQ1 build takes `--tailscale|--zerotier|--netbird|--all-vpn` (output `-custom-novpn` / `-custom-no-<app>`). `configure.sh`
+  lists each VPN piece per device (and per app under Undo). Tested: dry runs against the Mudi 7 (`--all`, `--openvpn-server` alone keeps
+  `setup_tap_s2s`) and the RM4PE; full runs of both KVM scripts in an Alpine (BusyBox) container with the live RM4PE bundle and the
+  official RMQ1 V1.8.7 assets (every remove/restore round trip byte-identical, `node --check` OK); RMQ1 builds `--all-vpn` and
+  `--zerotier --netbird` passed their checks; `configure.sh` through a pty (Mudi 7 and RM4PE previews ran real dry runs). The RMQ1 was
+  offline (SSH timeout), so nothing was run against it. Nothing was applied to any device.

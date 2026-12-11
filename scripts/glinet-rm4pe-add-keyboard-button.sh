@@ -22,8 +22,8 @@
 # - The injected code is wrapped in /*glkb-start*/ ... /*glkb-end*/ (button) and
 #   /*glsc-start*/ ... /*glsc-end*/ (shortcuts) markers. Each is applied if missing, and replaced
 #   if it is an older version (TAGS in the patcher), so re-running upgrades an existing install.
-# - glinet-rm4pe-remove-cloud.sh --restore copies back the pristine bundle and so also removes
-#   these patches; re-run this script afterwards. A firmware upgrade also removes it.
+# - The remove-cloud and remove-vpn scripts' --restore only undo their own patches, so these stay.
+#   A firmware upgrade removes them; re-run this script afterwards.
 
 set -euo pipefail
 

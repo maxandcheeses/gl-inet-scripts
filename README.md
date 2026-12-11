@@ -1,8 +1,8 @@
 # GL.iNet device scripts
 
-Scripts for GL.iNet devices. Most remove GL.iNet's cloud services (GoodCloud, AstroWarp, rtty
-remote terminal, site-to-site, P2P remote access) and hide the cloud pages in the web GUI; one adds
-keyboard features to the Comet KVM's web GUI. Each runs from your Mac and connects to the device
+Scripts for GL.iNet devices. The `remove-cloud` scripts remove GL.iNet's cloud services (GoodCloud, AstroWarp,
+rtty remote terminal, site-to-site, P2P remote access) and hide the cloud pages in the web GUI. The `remove-vpn`
+scripts remove only the VPN servers and clients you name. Others add keyboard features to the Comet KVM's web GUI. Each runs from your Mac and connects to the device
 over SSH as `root`.
 
 ## Quick start: `./configure.sh`
@@ -15,7 +15,7 @@ An interactive walkthrough:
 
 1. Pick the device.
 2. Pick what to do: change the device, build RMQ1 firmware, or undo changes.
-3. Tick the features you want: cloud removal, which VPN apps to disable, the keyboard button, the touchscreen Cloud.
+3. Tick the features you want: cloud removal, which VPN servers/clients to remove, the keyboard button, the touchscreen Cloud.
 4. Confirm the device address (taken from `.env`).
 5. See the exact commands, then choose: **preview first** (dry run, then it asks before changing anything), apply now, or preview only.
 
@@ -28,13 +28,16 @@ All scripts are in [`scripts/`](scripts/) and can be run from any directory. The
 
 | Script | Device | What it does | Last tested against | Last tested |
 |---|---|---|---|---|
-| [`glinet-mudi7-remove-cloud.sh`](#mudi-7-glinet-mudi7-remove-cloudsh) | Mudi 7 (GL-E5800) travel router | Removes cloud packages and the "Cloud Services" menu | firmware 4.10.4 (OpenWrt 23.05.4) | 2026-11-25 (dry run on a device already cleaned by hand) |
-| [`glinet-rm4pe-remove-cloud.sh`](#comet-rm4pe-glinet-rm4pe-remove-cloudsh) | Comet PoE KVM (GL-RM4PE) | Disables cloud services and hides the Cloud page; `--vpn` also disables Tailscale/ZeroTier/NetBird (`--keep-<app>` keeps one) | firmware V1.10.3 release1 (Buildroot 2024.02) | 2026-11-25 (applied, incl. `--vpn`) |
+| [`glinet-mudi7-remove-cloud.sh`](#mudi-7-glinet-mudi7-remove-cloudsh) | Mudi 7 (GL-E5800) travel router | Removes cloud packages and the "Cloud Services" menu | firmware 4.10.4 (OpenWrt 23.05.4) | 2026-12-11 (dry run on a device already cleaned by hand) |
+| [`glinet-mudi7-remove-vpn.sh`](#vpn-servers-and-clients--remove-vpnsh) | Mudi 7 (GL-E5800) travel router | Removes the VPN servers/clients you name (OpenVPN/WireGuard server and client, Tailscale) | firmware 4.10.4 (OpenWrt 23.05.4) | 2026-12-11 (dry run) |
+| [`glinet-rm4pe-remove-cloud.sh`](#comet-rm4pe-glinet-rm4pe-remove-cloudsh) | Comet PoE KVM (GL-RM4PE) | Disables cloud services and hides the Cloud page | firmware V1.10.3 release1 (Buildroot 2024.02) | 2026-12-11 (dry run; applied 2026-11-25) |
+| [`glinet-rm4pe-remove-vpn.sh`](#vpn-servers-and-clients--remove-vpnsh) | Comet PoE KVM (GL-RM4PE) | Disables the VPN apps you name (Tailscale, ZeroTier, NetBird) and hides them in the Apps Center | firmware V1.10.3 release1 | 2026-12-11 (dry run) |
 | [`glinet-rm4pe-add-keyboard-button.sh`](#comet-rm4pe-display-keyboard-button-glinet-rm4pe-add-keyboard-buttonsh) | Comet PoE KVM (GL-RM4PE) | "Display Keyboard" header button + all saved shortcuts in the virtual keyboard toolbar | firmware V1.10.3 release1 (GUI bundle `index-Bbkxcuu2.js`) | 2026-12-06 (applied) |
-| [`glinet-rmq1-remove-cloud.sh`](#comet-rmq1-glinet-rmq1-remove-cloudsh) | Comet KVM with touchscreen (RMQ1) | Disables cloud services and hides the Cloud header button; `--vpn` also disables Tailscale/ZeroTier (`--keep-<app>` keeps one) | firmware V1.8.7 release1 | 2026-12-06 (applied, incl. `--vpn`) |
+| [`glinet-rmq1-remove-cloud.sh`](#comet-rmq1-glinet-rmq1-remove-cloudsh) | Comet KVM with touchscreen (RMQ1) | Disables cloud services and hides the Cloud header button | firmware V1.8.7 release1 | 2026-12-06 (applied, together with the VPN apps) |
+| [`glinet-rmq1-remove-vpn.sh`](#vpn-servers-and-clients--remove-vpnsh) | Comet KVM with touchscreen (RMQ1) | Disables the VPN apps you name (Tailscale, ZeroTier) and hides them in the Apps Center | firmware V1.8.7 release1 | 2026-12-11 (tested on the firmware's files in a container; not run on the device yet) |
 | [`glinet-rmq1-add-keyboard-button.sh`](#comet-rmq1-display-keyboard-button-glinet-rmq1-add-keyboard-buttonsh) | Comet KVM with touchscreen (RMQ1) | Same as the RM4PE keyboard script, for this firmware's split GUI | firmware V1.8.7 release1 (chunks `kvmPlayer-45aL06BU.js`, `kvmPage-iHMLxxK7.js`) | 2026-12-06 (applied) |
 | [`glinet-rmq1-hide-screen-cloud.sh`](#comet-rmq1-touchscreen-cloud-controls-glinet-rmq1-hide-screen-cloudsh) | Comet KVM with touchscreen (RMQ1) | Hides the Cloud icon and Settings tile on the built-in touchscreen; the Cloud page switch does nothing (binary patch) | firmware V1.8.7 release1 (`gl_kvm_gui` sha256 `cf524a53…`) | 2026-12-06 (applied, checked on the screen) |
-| [`glinet-rmq1-build-firmware.sh`](#comet-rmq1-modified-firmware-glinet-rmq1-build-firmwaresh) | Comet KVM with touchscreen (RMQ1) | Builds a modified `.swu` from the official firmware with all of the above already applied (Docker) | firmware V1.8.7 release1 | 2026-12-06 (built and verified, not flashed) |
+| [`glinet-rmq1-build-firmware.sh`](#comet-rmq1-modified-firmware-glinet-rmq1-build-firmwaresh) | Comet KVM with touchscreen (RMQ1) | Builds a modified `.swu` from the official firmware with all of the above already applied (Docker) | firmware V1.8.7 release1 | 2026-12-11 (built and verified, not flashed) |
 
 On other firmware versions, run with `--dry-run` first: the scripts look for specific packages, files and
 GUI code, and stop with a message if they can't find them.
@@ -57,19 +60,21 @@ otherwise `MUDI7_IP` / `RM4PE_IP` / `RMQ1_IP` from the environment, otherwise fr
 ```bash
 # Mudi 7
 ./scripts/glinet-mudi7-remove-cloud.sh
-./scripts/glinet-mudi7-remove-cloud.sh --dry-run    # preview only
+./scripts/glinet-mudi7-remove-cloud.sh --dry-run                         # preview only
+./scripts/glinet-mudi7-remove-vpn.sh --openvpn-server --wireguard-server # only the VPN servers
+./scripts/glinet-mudi7-remove-vpn.sh --all --dry-run                     # preview removing every VPN
 
 # Comet RM4PE
 ./scripts/glinet-rm4pe-remove-cloud.sh
-./scripts/glinet-rm4pe-remove-cloud.sh --vpn           # also remove Tailscale/ZeroTier/NetBird
-./scripts/glinet-rm4pe-remove-cloud.sh --keep-tailscale # remove ZeroTier/NetBird but keep Tailscale (implies --vpn)
-./scripts/glinet-rm4pe-remove-cloud.sh --dry-run       # preview only (combine with --vpn)
-./scripts/glinet-rm4pe-remove-cloud.sh --restore       # undo everything (cloud + VPN)
+./scripts/glinet-rm4pe-remove-cloud.sh --dry-run           # preview only
+./scripts/glinet-rm4pe-remove-cloud.sh --restore           # undo (cloud only)
+./scripts/glinet-rm4pe-remove-vpn.sh --zerotier --netbird  # remove these two, leave Tailscale alone
+./scripts/glinet-rm4pe-remove-vpn.sh --all                 # remove all three
+./scripts/glinet-rm4pe-remove-vpn.sh --restore --tailscale # turn Tailscale back on
 
 # Comet RMQ1 (same options as the RM4PE)
 ./scripts/glinet-rmq1-remove-cloud.sh
-./scripts/glinet-rmq1-remove-cloud.sh --vpn --dry-run
-./scripts/glinet-rmq1-remove-cloud.sh --keep-tailscale   # remove ZeroTier but keep Tailscale
+./scripts/glinet-rmq1-remove-vpn.sh --all --dry-run
 ```
 
 You can run the scripts more than once. On a device that's already clean
@@ -99,7 +104,8 @@ OpenWrt-based, so cloud components are removed with `opkg remove`:
 
 It also removes any other GUI menu file under the `cloud` parent, deletes
 leftover configs and reloads the web UI.
-Backup on the router: `/root/cloud-backup-<timestamp>.tgz`.
+Backup on the router: `/root/cloud-backup-<timestamp>.tgz`. VPN servers and clients are
+[a separate script](#vpn-servers-and-clients--remove-vpnsh).
 
 ### Comet RM4PE (`glinet-rm4pe-remove-cloud.sh`)
 
@@ -113,17 +119,12 @@ than uninstalled, and the originals stay in the read-only `/rom` image:
 - Removes the **Cloud** entry from the GUI Settings menu by patching
   `/usr/share/kvmd/glweb/assets/index-*.js`
 
-With `--vpn` (opt-in) it also:
+Backups on the KVM: `/userdata/cloud-removal-backup/`. `--restore` turns cloud back on and puts only the
+Cloud menu entry back (taken from the backed-up original), so the VPN and keyboard patches in the same file stay.
 
-- Stops and disables Tailscale (`tailscaled`), ZeroTier (`zerotier-one`) and NetBird
-  (init scripts `S99tailscale`, `S99zerotier`, `S99netbird`; binaries `chmod a-x`)
-- Hides the **Apps Center** button in the GUI header. It contains only those three apps.
+**Current state of the RMQ1:** cloud and all VPN apps removed (with the old `--vpn` flag); "Display Keyboard" button and toolbar shortcuts added; touchscreen Cloud controls hidden; Manual Approval ("Swipe to Accept") turned off by hand (see `AGENTS.md`).
 
-Backups on the KVM: `/userdata/cloud-removal-backup/`. `--restore` puts everything back.
-
-**Current state of the RMQ1:** cloud and VPN apps removed (run with `--vpn`); "Display Keyboard" button and toolbar shortcuts added; touchscreen Cloud controls hidden; Manual Approval ("Swipe to Accept") turned off by hand (see `AGENTS.md`).
-
-**Current state of the RM4PE:** cloud and VPN apps removed (run with `--vpn`); "Display Keyboard" button and toolbar shortcuts added.
+**Current state of the RM4PE:** cloud and all VPN apps removed (with the old `--vpn` flag); "Display Keyboard" button and toolbar shortcuts added.
 
 ### Comet RMQ1 (`glinet-rmq1-remove-cloud.sh`)
 
@@ -136,30 +137,50 @@ Same approach as the RM4PE (Buildroot, services disabled rather than uninstalled
 - Runs `chmod a-x` on the cloud binaries
 - Hides the **Cloud** button in the GUI header. On this firmware it's a header button, not a Settings tab.
 
-With `--vpn` it also disables Tailscale and ZeroTier and hides the **Apps Center** header button.
-
 The GUI change is surgical: a marked `return()=>null;` is inserted in the button's code (in `assets/kvmPlayer-*.js`).
 `--restore` removes exactly that, so it doesn't undo the keyboard script's patches in the same file.
 Backups on the KVM: `/userdata/cloud-removal-backup/`.
 
-### Keeping some VPN apps (`--keep-tailscale`, `--keep-zerotier`, `--keep-netbird`)
+### VPN servers and clients (`*-remove-vpn.sh`)
 
-The RM4PE and RMQ1 remove-cloud scripts and the RMQ1 firmware build accept these flags. Each implies `--vpn` and can be repeated:
+One script per device. Name what to remove; anything you don't name is left as it is, and running it again with
+other names adds to what was removed. `--all` removes everything the script knows about. `--dry-run` previews.
 
-- The named apps stay installed, and the others are disabled.
-- An app that an earlier `--vpn` run disabled is turned back on: its init script is moved back, its binaries get the exec bit again, and it is
-  started. It still runs only if it is switched on in the web UI.
-- In the web UI the **Apps Center** stays, and only the removed apps' cards are hidden. If no app is kept, the whole Apps Center is hidden,
-  as before.
-- `--restore` turns everything back on and shows all cards again.
+**Mudi 7** (`glinet-mudi7-remove-vpn.sh`) uninstalls with `opkg`, including the web pages:
 
-V1.8.7 on the RMQ1 has no NetBird card. The RM4PE has all three.
+| Flag | Packages | Web GUI |
+|---|---|---|
+| `--openvpn-server` | `gl-sdk4-ui-ovpnserver`, `gl-sdk4-ovpn-server` | VPN > OpenVPN Server |
+| `--wireguard-server` | `gl-sdk4-ui-wgserver`, `gl-sdk4-wg-server` | VPN > WireGuard Server |
+| `--openvpn-client` | `gl-sdk4-ovpn-client` | OpenVPN in VPN > VPN Client |
+| `--wireguard-client` | `gl-sdk4-wg-client` | WireGuard in VPN > VPN Client |
+| `--tailscale` | `gl-sdk4-ui-tailscaleview`, `gl-sdk4-tailscale`, `tailscale` | Applications > Tailscale |
+
+- With both clients gone, the VPN Client page (`gl-sdk4-ui-vpn-client`) goes too; with both servers and both clients gone,
+  the VPN Dashboard. `openvpn-openssl` and `wireguard-tools` go when nothing uses them any more. Kernel modules and
+  `gl-sdk4-vpn-client` (route policy and VPN DNS, shared by all of them) stay.
+- The OpenVPN client's TAP mode needs `/usr/bin/setup_tap_s2s`, which ships in the OpenVPN server package. If you remove the
+  server but keep the OpenVPN client, that file is kept.
+- Configs, keys and Tailscale's node state are backed up to `/root/vpn-backup-<timestamp>.tgz` on the router, then deleted.
+  There is no `--restore`: the script prints the `opkg install` command that puts the packages back.
+
+**Comet RM4PE / RMQ1** (`glinet-rm4pe-remove-vpn.sh`, `glinet-rmq1-remove-vpn.sh`): `--tailscale`, `--zerotier`, `--netbird`
+(V1.8.7 on the RMQ1 has no NetBird).
+
+- The app is stopped and disabled, not uninstalled: its init script moves to `/etc/init.d/disabled-vpn/`, its binaries get
+  `chmod a-x` (so kvmd's API can't start it), and its network interface is deleted.
+- In the web UI each removed app's card is hidden in the **Apps Center**. Once every app is removed, the whole Apps Center
+  button is hidden instead.
+- `--restore --<app>` turns that app back on (init script back, exec bit back, started; it still only runs if it's switched on
+  in the web UI) and shows its card again. `--restore` alone does it for all of them.
+- Init scripts that the old `remove-cloud.sh --vpn` parked in `/etc/init.d/disabled-cloud/` are found there and moved over.
+- Backups of patched GUI files: `/userdata/vpn-removal-backup/`.
 
 ## What is deliberately kept
 
-- **Tailscale, ZeroTier, NetBird**: tunnels you configure yourself, not GL.iNet's cloud.
-  The script keeps them by default on both devices. On the RM4PE they're removed only with `--vpn`.
-  (On the Mudi 7, Tor and ZeroTier were removed by hand on 2026-11-25; Tailscale is
+- **VPN servers and clients** (Tailscale, ZeroTier, NetBird, OpenVPN, WireGuard): the cloud scripts never touch them.
+  They're removed only by the `remove-vpn` scripts, and only the ones you name.
+  (On the Mudi 7, Tor and ZeroTier were removed by hand on 2026-11-25; Tailscale and the VPN servers are
   still installed. See `AGENTS.md`.)
 - **Cloudflare tunnel** (RM4PE, RMQ1): kept.
 - **`gl-pion`** (RM4PE): the WebRTC engine that kvmd restarts itself. It may
@@ -183,8 +204,7 @@ is read live, so shortcuts added or removed in the Toolbox show up there right a
 ./scripts/glinet-rm4pe-add-keyboard-button.sh --restore    # remove both (other GUI patches stay)
 ```
 
-Backup on the KVM: `/userdata/keyboard-button-backup/`. `glinet-rm4pe-remove-cloud.sh --restore`
-(and any firmware upgrade) also removes these patches; run this script again afterwards.
+Backup on the KVM: `/userdata/keyboard-button-backup/`. A firmware upgrade removes these patches; run this script again afterwards.
 
 ## Comet RMQ1 "Display Keyboard" button (`glinet-rmq1-add-keyboard-button.sh`)
 
@@ -228,21 +248,21 @@ It runs in Docker (`firmware-build/`: `Dockerfile`, `docker-compose.yml`, `build
 
 ```bash
 ./scripts/glinet-rmq1-build-firmware.sh                  # newest release: cloud off, keyboard button, touchscreen Cloud hidden
-./scripts/glinet-rmq1-build-firmware.sh --vpn            # also Tailscale/ZeroTier/NetBird off and Apps Center hidden
-./scripts/glinet-rmq1-build-firmware.sh --keep-tailscale # VPN apps off except Tailscale
+./scripts/glinet-rmq1-build-firmware.sh --all-vpn        # also all VPN apps off and the Apps Center hidden
+./scripts/glinet-rmq1-build-firmware.sh --zerotier       # only ZeroTier off (its card hidden); --tailscale/--netbird likewise
 ./scripts/glinet-rmq1-build-firmware.sh --version 1.8.7  # a specific version
 ./scripts/glinet-rmq1-build-firmware.sh --no-screen      # firmware other than V1.8.7 (the touchscreen patch only fits V1.8.7)
 ```
 
 1. Gets the `.swu` from GL.iNet's firmware API and checks its SHA-256. Downloads are cached in `firmware-build/dl/`.
-2. Unpacks it and applies the same changes as `glinet-rmq1-remove-cloud.sh`, `glinet-rmq1-add-keyboard-button.sh` and
+2. Unpacks it and applies the same changes as `glinet-rmq1-remove-cloud.sh`, `glinet-rmq1-remove-vpn.sh` (the apps you named), `glinet-rmq1-add-keyboard-button.sh` and
    `glinet-rmq1-hide-screen-cloud.sh`, using the same patchers.
 3. Rebuilds the rootfs (SquashFS, same settings as GL.iNet's) and puts it into the UBI image. Only the rootfs volume changes; the other
    volumes stay byte-identical.
 4. Updates `sha256sums.txt` and repacks the `.swu`, keeping GL.iNet's signed bootloader, kernel and recovery as they are.
 5. Unpacks the result again and checks everything.
 
-Output: `firmware-build/out/<official name>-custom[-vpn].swu` and a `.sha256` file. `/etc/glinet-scripts-build.txt` in the image records
+Output: `firmware-build/out/<official name>-custom[-novpn | -no-<app>...].swu` and a `.sha256` file. `/etc/glinet-scripts-build.txt` in the image records
 what was built.
 
 To install: open the web UI, go to firmware upgrade and upload the file. On the RMQ1, kvmd doesn't check signatures for uploaded files; the

@@ -1,5 +1,5 @@
 # Used by ../scripts/glinet-rmq1-build-firmware.sh; can also be run directly:
-#   docker compose -f firmware-build/docker-compose.yml run --rm build [--version 1.8.7] [--vpn] ...
+#   docker compose -f firmware-build/docker-compose.yml run --rm build [--version 1.8.7] [--tailscale|--all-vpn] ...
 services:
   build:
     build: .

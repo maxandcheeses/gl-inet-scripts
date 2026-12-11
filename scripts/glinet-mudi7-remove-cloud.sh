@@ -1,10 +1,10 @@
 #!/usr/bin/env bash
 # GL.iNet Mudi 7 (GL-E5800): remove cloud services (GoodCloud / AstroWarp / rtty / s2s / p2p)
-# and the "Cloud Services" menu from the web GUI.
+# and the "Cloud Services" menu from the web GUI. VPN servers/clients: glinet-mudi7-remove-vpn.sh.
 #
 # Usage: ./scripts/glinet-mudi7-remove-cloud.sh [<router-ip>] [--dry-run]
 #   The IP defaults to MUDI7_IP from .env.
-#   Last tested: firmware 4.10.4 (OpenWrt 23.05.4), 2026-11-25. See README.md.
+#   Last tested: firmware 4.10.4 (OpenWrt 23.05.4), 2026-12-11 (dry run). See README.md.
 #
 # Connects as root over SSH. Configs are backed up to /root/cloud-backup-<date>.tgz
 # on the router before anything is removed. A firmware upgrade or reset restores

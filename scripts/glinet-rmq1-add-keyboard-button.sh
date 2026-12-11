@@ -22,8 +22,8 @@
 #   same setting. They stay on one line; what doesn't fit goes behind a "..." button with a panel.
 # - Injected code is wrapped in /*glkb-start*/ ... /*glkb-end*/ (button) and /*glsc-start*/ ...
 #   /*glsc-end*/ (shortcuts). Each is applied if missing and replaced if outdated (TAGS).
-# - glinet-rmq1-remove-cloud.sh --restore copies back its own backups of kvmPlayer and may so also
-#   remove the button; re-run this script afterwards. A firmware upgrade also removes both patches.
+# - The remove-cloud and remove-vpn scripts' --restore only undo their own patches, so these stay.
+#   A firmware upgrade removes both patches; re-run this script afterwards.
 
 set -euo pipefail
 

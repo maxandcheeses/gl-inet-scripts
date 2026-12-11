@@ -147,57 +147,44 @@ add() { local s="" a; for a in "$@"; do s="$s $(printf '%q' "$a")"; done; CMDS+=
 N_CLOUD="Disables GoodCloud / AstroWarp / rtty and hides the Cloud button or page in the web UI."
 N_KB="Adds a 'Display Keyboard' button to the web UI header and your saved shortcuts to the keyboard toolbar."
 N_SCREEN="Hides the Cloud icon and the Settings Cloud tile on the KVM's own screen (firmware V1.8.7 only)."
-N_VPN="Disables this VPN app's service and hides its card in the Apps Center. Leave unticked to keep it."
-N_VPNNOTE="Ticking any VPN app also disables the cloud services (they are handled by the same script)."
+N_VPN="Disables this VPN app and hides its card in the Apps Center (all ticked: the whole Apps Center). Unticked apps are left as they are."
 
-vpn_flags() {   # $1.. = ticked (to-disable) apps, from the full list in VPN_ALL -> VPNF (array of flags)
-  local a b off
-  VPNF=()
-  [ $# -eq 0 ] && return
-  VPNF=(--vpn)
-  for a in $VPN_ALL; do
-    off=0; for b in "$@"; do [ "$a" = "$b" ] && off=1; done
-    [ $off = 0 ] && VPNF+=("--keep-$a")
-  done
-}
+app_label() { case $1 in tailscale) echo Tailscale ;; zerotier) echo ZeroTier ;; netbird) echo NetBird ;;
+  openvpn-server) echo "OpenVPN server" ;; wireguard-server) echo "WireGuard server" ;;
+  openvpn-client) echo "OpenVPN client" ;; wireguard-client) echo "WireGuard client" ;; esac; }
 
 case "$DEV:$ACTION" in
   mudi7:apply)
+    VPN_ALL="openvpn-server wireguard-server openvpn-client wireguard-client tailscale"
     CL_LABEL=("Remove GL.iNet cloud services (GoodCloud, AstroWarp ...)"); CL_ON=(1)
-    CL_NOTE=("Removes the cloud packages and the Cloud Services menu (opkg). Tailscale and other VPNs are kept.")
-    checklist "What should be changed on the Mudi 7?"
+    CL_NOTE=("Removes the cloud packages and the Cloud Services menu (opkg). VPNs are handled by the items below.")
+    for a in $VPN_ALL; do
+      CL_LABEL+=("Remove $(app_label $a)"); CL_ON+=(0)
+      CL_NOTE+=("Uninstalls it with opkg, with its web page; configs are backed up on the router first. Unticked ones stay.")
+    done
+    checklist "What should be removed from the Mudi 7?"
     [ "${CL_ON[0]}" = 1 ] && add ./scripts/glinet-mudi7-remove-cloud.sh @IP@
+    i=1; F=()
+    for a in $VPN_ALL; do [ "${CL_ON[$i]}" = 1 ] && F+=("--$a"); i=$((i + 1)); done
+    [ ${#F[@]} -gt 0 ] && add ./scripts/glinet-mudi7-remove-vpn.sh @IP@ "${F[@]}"
     ;;
 
   rm4pe:apply|rmq1:apply|rmq1:build)
-    if [ $DEV = rm4pe ]; then VPN_ALL="tailscale zerotier netbird"; else VPN_ALL="tailscale zerotier"; fi
-    [ $ACTION = build ] && VPN_ALL="tailscale zerotier netbird"
+    if [ $DEV = rm4pe ] || [ $ACTION = build ]; then VPN_ALL="tailscale zerotier netbird"; else VPN_ALL="tailscale zerotier"; fi
     CL_LABEL=(); CL_ON=(); CL_NOTE=()
     if [ $ACTION = build ]; then
       CL_LABEL+=("Remove GL.iNet cloud services (always included in a build)"); CL_ON+=(1); CL_NOTE+=("$N_CLOUD")
     else
       CL_LABEL+=("Remove GL.iNet cloud services"); CL_ON+=(1); CL_NOTE+=("$N_CLOUD")
     fi
-    for a in $VPN_ALL; do
-      case $a in tailscale) l=Tailscale ;; zerotier) l=ZeroTier ;; netbird) l=NetBird ;; esac
-      CL_LABEL+=("Disable $l"); CL_ON+=(0); CL_NOTE+=("$N_VPN $N_VPNNOTE")
-    done
+    for a in $VPN_ALL; do CL_LABEL+=("Remove $(app_label $a)"); CL_ON+=(0); CL_NOTE+=("$N_VPN"); done
     CL_LABEL+=("Add the Display Keyboard button + toolbar shortcuts"); CL_ON+=(1); CL_NOTE+=("$N_KB")
     if [ $DEV = rmq1 ]; then CL_LABEL+=("Hide Cloud on the touchscreen"); CL_ON+=(1); CL_NOTE+=("$N_SCREEN"); fi
-    while :; do
-      checklist "What should be $( [ $ACTION = build ] && echo "built into the firmware" || echo "changed on the $DEVNAME" )?"
-      [ $ACTION = build ] && CL_ON[0]=1
-      i=1; OFF=()
-      for a in $VPN_ALL; do [ "${CL_ON[$i]}" = 1 ] && OFF+=("$a"); i=$((i + 1)); done
-      KB=${CL_ON[$i]}; SCREEN=${CL_ON[$((i + 1))]:-0}
-      if [ ${#OFF[@]} -gt 0 ] && [ "${CL_ON[0]}" = 0 ]; then
-        CL_ON[0]=1
-        printf '\n%s\n' "${Y}Disabling VPN apps uses the cloud-removal script, so cloud removal was ticked too.${R}"
-        yesno "Continue with that?" && break || continue
-      fi
-      break
-    done
-    vpn_flags ${OFF[@]+"${OFF[@]}"}
+    checklist "What should be $( [ $ACTION = build ] && echo "built into the firmware" || echo "changed on the $DEVNAME" )?"
+    [ $ACTION = build ] && CL_ON[0]=1
+    i=1; VPNF=()
+    for a in $VPN_ALL; do [ "${CL_ON[$i]}" = 1 ] && VPNF+=("--$a"); i=$((i + 1)); done
+    KB=${CL_ON[$i]}; SCREEN=${CL_ON[$((i + 1))]:-0}
     if [ $ACTION = build ]; then
       printf '\n'
       ask "Firmware version (Enter = newest release)" ""
@@ -209,23 +196,32 @@ case "$DEV:$ACTION" in
       [ "$SCREEN" = 1 ] || F+=(--no-screen)
       add "${F[@]}"
     else
-      [ "${CL_ON[0]}" = 1 ] && add ./scripts/glinet-$DEV-remove-cloud.sh @IP@ ${VPNF[@]+"${VPNF[@]}"}
+      [ "${CL_ON[0]}" = 1 ] && add ./scripts/glinet-$DEV-remove-cloud.sh @IP@
+      [ ${#VPNF[@]} -gt 0 ] && add ./scripts/glinet-$DEV-remove-vpn.sh @IP@ "${VPNF[@]}"
       [ "$KB" = 1 ] && add ./scripts/glinet-$DEV-add-keyboard-button.sh @IP@
       [ "$SCREEN" = 1 ] && add ./scripts/glinet-rmq1-hide-screen-cloud.sh @IP@
     fi
     ;;
 
   rm4pe:restore|rmq1:restore)
-    CL_LABEL=("Cloud services and VPN apps (turn back on, show the web buttons again)"); CL_ON=(0)
-    CL_NOTE=("Runs glinet-$DEV-remove-cloud.sh --restore. Services start again after a reboot, if enabled.")
+    if [ $DEV = rm4pe ]; then VPN_ALL="tailscale zerotier netbird"; else VPN_ALL="tailscale zerotier"; fi
+    CL_LABEL=("Cloud services (turn back on, show the web Cloud button/page again)"); CL_ON=(0)
+    CL_NOTE=("Runs glinet-$DEV-remove-cloud.sh --restore. Cloud starts again after a reboot, if enabled.")
+    for a in $VPN_ALL; do
+      CL_LABEL+=("$(app_label $a) (turn back on, show it in the Apps Center)"); CL_ON+=(0)
+      CL_NOTE+=("Runs glinet-$DEV-remove-vpn.sh --restore --$a. It only runs if it's switched on in the web UI.")
+    done
     CL_LABEL+=("Display Keyboard button + toolbar shortcuts (remove)"); CL_ON+=(0); CL_NOTE+=("Runs glinet-$DEV-add-keyboard-button.sh --restore.")
     if [ $DEV = rmq1 ]; then
       CL_LABEL+=("Touchscreen (put the original screen app back)"); CL_ON+=(0); CL_NOTE+=("Runs glinet-rmq1-hide-screen-cloud.sh --restore.")
     fi
     checklist "What should be undone on the $DEVNAME?"
     [ "${CL_ON[0]}" = 1 ] && add ./scripts/glinet-$DEV-remove-cloud.sh @IP@ --restore
-    [ "${CL_ON[1]}" = 1 ] && add ./scripts/glinet-$DEV-add-keyboard-button.sh @IP@ --restore
-    [ "${CL_ON[2]:-0}" = 1 ] && add ./scripts/glinet-rmq1-hide-screen-cloud.sh @IP@ --restore
+    i=1; F=()
+    for a in $VPN_ALL; do [ "${CL_ON[$i]}" = 1 ] && F+=("--$a"); i=$((i + 1)); done
+    [ ${#F[@]} -gt 0 ] && add ./scripts/glinet-$DEV-remove-vpn.sh @IP@ --restore "${F[@]}"
+    [ "${CL_ON[$i]}" = 1 ] && add ./scripts/glinet-$DEV-add-keyboard-button.sh @IP@ --restore
+    [ "${CL_ON[$((i + 1))]:-0}" = 1 ] && add ./scripts/glinet-rmq1-hide-screen-cloud.sh @IP@ --restore
     ;;
 esac
 
